@@ -1,0 +1,4 @@
+# Trang tĩnh, không cần dựng gì cả: Netlify chỉ việc lấy nguyên thư mục này.
+[build]
+  publish = "."
+  command = ""
