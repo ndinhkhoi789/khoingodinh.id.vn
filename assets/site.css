@@ -78,12 +78,13 @@ a { color: inherit; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 16px; }
 .mark { font-size: .9rem; font-weight: 500; letter-spacing: .02em; color: var(--muted); }
 .lang { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; flex: none; background: var(--surface); }
-.lang button {
+.lang button, .lang a {
+  text-decoration: none;
   font-family: var(--f-body); font-size: .8rem; font-weight: 500; line-height: 1;
   border: 0; background: transparent; color: var(--muted);
   padding: 9px 13px; border-radius: 999px; cursor: pointer;
 }
-.lang button[aria-pressed="true"] { background: var(--fg); color: var(--surface); }
+.lang button[aria-pressed="true"], .lang a[aria-current="page"] { background: var(--fg); color: var(--surface); }
 :focus-visible { outline: 2px solid var(--journey); outline-offset: 3px; border-radius: 2px; }
 
 /* ---- theme toggle ---- */
@@ -516,8 +517,8 @@ p + .strip-wrap { margin-top: 1.15rem; }
 
 /* ---- touch: bigger hit areas without changing how anything looks ---- */
 @media (pointer: coarse) {
-  .lang button, .copy, .news-close { position: relative; }
-  .lang button::after { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -3px; }
+  .lang button, .lang a, .copy, .news-close { position: relative; }
+  .lang button::after, .lang a::after { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -3px; }
   .copy::after { content: ""; position: absolute; left: -2px; right: -2px; top: -8px; bottom: -8px; }
   .news-close::after { content: ""; position: absolute; inset: -5px; }
 }
@@ -714,7 +715,7 @@ p + .strip-wrap { margin-top: 1.15rem; }
 /* ---- the prints ---- */
 /* Each photograph is matted on a board, framed with a hairline and given
    a shadow, so it reads as an object hung on a wall rather than a tile. */
-:root.gallery .strip { gap: 26px; align-items: flex-start; padding-bottom: 14px; }
+:root.gallery .strip { gap: 26px; align-items: stretch; padding-bottom: 14px; }
 :root.gallery .strip figure {
   height: auto; background: var(--surface);
   padding: 15px 15px 0; border: 1px solid var(--line); border-radius: 1px;
@@ -976,3 +977,58 @@ p + .strip-wrap { margin-top: 1.15rem; }
 }
 .diary figcaption a { color: var(--journey); text-decoration: none; border-bottom: 1px solid currentColor; }
 .diary figcaption a:hover { opacity: .75; }
+
+
+/* ---- the map answers back: a country shows its dates when touched ---- */
+.jmap .pt { cursor: pointer; }
+.jmap .pt:focus { outline: none; }
+.jmap .mdate {
+  font-family: var(--f-mono); font-size: 10px; letter-spacing: .02em; font-weight: 600;
+  fill: var(--fg); opacity: 0; transition: opacity .22s ease; pointer-events: none;
+  /* same halo the country labels use, so the date stays readable over any fill */
+  paint-order: stroke; stroke: var(--bg); stroke-width: 3.2px; stroke-linejoin: round;
+}
+.jmap .pt.hot .mdate, .jmap .pt.sel .mdate { opacity: 1; }
+.jmap .pt.hot .dot, .jmap .pt.sel .dot,
+.jmap .pt:focus-visible .dot {
+  stroke: var(--journey); stroke-width: 3.5; paint-order: stroke;
+}
+.jmap .pt.hot .mlab, .jmap .pt.sel .mlab { font-weight: 700; }
+.jmap [data-c].hot { fill: var(--journey); fill-opacity: .34; }
+.jmap [data-c] { transition: fill-opacity .22s ease; cursor: pointer; }
+
+/* the matching row in the list below lights up at the same time */
+.stamps .stamp.hot { background: rgba(var(--shadow), .05); }
+.stamps .stamp.hot .country { color: var(--journey); }
+@media (prefers-reduced-motion: reduce) {
+  .jmap .mdate, .jmap [data-c] { transition: none; }
+}
+
+
+/* a line of real page text under the map: on a phone the map shrinks to
+   two-fifths, where 10px inside the drawing becomes 4px and unreadable */
+.jmap-cap {
+  font-family: var(--f-mono); font-size: .78rem; letter-spacing: .04em; line-height: 1.5;
+  color: var(--muted); margin: .9rem 0 0; min-height: 1.5em;
+}
+.jmap-cap .val { color: var(--fg); }
+.jmap-cap .val b { color: var(--journey); font-weight: 600; }
+.jmap-cap.on .hint { display: none; }
+@media (max-width: 620px) { .jmap .mdate { display: none; } }
+
+
+
+
+/* A caption must not decide how wide a frame is. A frame sizes itself to the
+   widest thing inside it, and a line of text longer than the picture used to
+   stretch the card well past the photograph, leaving a bare strip of white down
+   one side. Width 0 keeps the text out of that reckoning; min-width 100% then
+   lets it fill whatever width the picture has settled on, wrapping if it must.
+   The row is set to stretch above so the cards still end level when it does. */
+:root.gallery .strip figure .plate { width: 0; min-width: 100%; }
+
+/* Ghi chú kỹ thuật: cùng dáng với thẻ Chuyên môn nhưng nhạt hơn một bậc, để người
+   đọc thấy ngay đây là lớp thứ hai — đọc kỹ nếu muốn, lướt qua cũng không mất gì. */
+.notes-head { margin-top: 2.8rem; }
+.card.note { border-top-color: var(--line); }
+.card.note p { font-size: .95rem; }

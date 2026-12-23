@@ -1,4 +1,20 @@
 # Trang tĩnh, không cần dựng gì cả: Netlify chỉ việc lấy nguyên thư mục này.
+# Sáu tệp HTML được sinh sẵn bằng build-langs.py và commit vào repo.
 [build]
   publish = "."
   command = ""
+
+# Tiếng Việt nằm ở gốc, nên /vi/ chỉ là lối vào phụ cho ai gõ quen tay.
+[[redirects]]
+  from = "/vi/*"
+  to = "/:splat"
+  status = 301
+  force = true
+
+# src/ là bản gốc ba thứ tiếng, chỉ dùng để sinh ra sáu tệp kia.
+# Không cho ai mở, cũng không cho Google đọc thấy ba thứ tiếng dính chùm.
+[[redirects]]
+  from = "/src/*"
+  to = "/404.html"
+  status = 404
+  force = true

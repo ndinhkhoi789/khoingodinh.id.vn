@@ -76,7 +76,7 @@
     "Phòng thí nghiệm": ["Laboratory", "Labor"],
     "Thực địa": ["Fieldwork", "Feldarbeit"],
     "Giấy chứng nhận": ["Certificate", "Zertifikat"],
-    "Giấy chứng nhận Giải Nhì, Hackathon Aqua 2025": ["Certificate: second place, Hackathon Aqua 2025", "Urkunde: zweiter Platz, Hackathon Aqua 2025"],
+    "Giấy chứng nhận Giải Nhì, Aqua Hackathon 2025": ["Certificate: second place, Aqua Hackathon 2025", "Urkunde: zweiter Platz, Aqua Hackathon 2025"],
     "Giấy chứng nhận tham gia trại RUTS & UMT 2025": ["Certificate of participation, RUTS & UMT camp 2025", "Teilnahmebestätigung, RUTS & UMT Camp 2025"],
     "Giấy chứng nhận khóa tập huấn môi trường, 2023": ["Certificate, environmental training course, 2023", "Teilnahmebestätigung, Umweltschulung 2023"],
     "Giấy chứng nhận tham dự Tri-U 2023, Đại học Maejo": ["Certificate of participation, Tri-U 2023, Maejo University", "Teilnahmebestätigung, Tri-U 2023, Maejo-Universität"],
@@ -154,19 +154,27 @@
     }
   }
 
-  var lang = "";
-  try { lang = localStorage.getItem(KEY) || ""; } catch (e) {}
-  if (lang !== "vi" && lang !== "en" && lang !== "de") {
-    var nav = (navigator.language || "").toLowerCase();
-    lang = nav.indexOf("vi") === 0 ? "vi" : (nav.indexOf("de") === 0 ? "de" : "en");
-  }
-  setLang(lang, false);
+  /* Mỗi ngôn ngữ giờ có đường dẫn riêng (/, /en/, /de/), nên trang đã biết sẵn nó
+     là tiếng gì: data-single nói điều đó. Ở đó không đọc localStorage, không đoán
+     theo trình duyệt, và ba chữ VI/EN/DE là liên kết chứ không còn là nút bấm. */
+  var single = root.getAttribute("data-single");
+  if (single) {
+    setLang(single, false);
+  } else {
+    var lang = "";
+    try { lang = localStorage.getItem(KEY) || ""; } catch (e) {}
+    if (lang !== "vi" && lang !== "en" && lang !== "de") {
+      var nav = (navigator.language || "").toLowerCase();
+      lang = nav.indexOf("vi") === 0 ? "vi" : (nav.indexOf("de") === 0 ? "de" : "en");
+    }
+    setLang(lang, false);
 
-  for (var k in btns) {
-    if (!btns[k]) continue;
-    (function (code) {
-      btns[code].addEventListener("click", function () { setLang(code, true); });
-    })(k);
+    for (var k in btns) {
+      if (!btns[k]) continue;
+      (function (code) {
+        btns[code].addEventListener("click", function () { setLang(code, true); });
+      })(k);
+    }
   }
 
   /* The number is put together here, so it never appears in the page source for scrapers. */
@@ -838,26 +846,51 @@
      passes the left edge it is moved to the back of the row, so the row never runs out.
      Rows alternate direction. Touching or hovering a row stops it until it is let go.
      Rows out of sight stand still, and nothing moves at all when the machine asks
-     for less motion. ---- */
+     for less motion.
+
+     Two things decide whether this looks smooth. The first is that the loop must never
+     READ the page while it is writing to it: asking an element where it sits forces the
+     browser to work out the whole layout again, and doing that once per row per frame
+     is what makes slow motion stutter. So every width is measured once, up front, and
+     the loop afterwards only writes. The second is that a photograph arriving mid-crawl
+     has to be decoded, which costs a frame; so each row loads a few prints ahead of
+     where it has got to, rather than at the moment they are needed. ---- */
 (function () {
   if (!document.documentElement.classList.contains("gallery")) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   if (!("IntersectionObserver" in window)) return;
 
-  var SPEED = 20;                                  /* pixels a second — about 15s a print */
+  var SPEED = 20;        /* pixels a second — about 15s a print */
+  var AHEAD = 6;         /* how many prints to have ready beyond the one in view */
   var rows = [];
 
+  function measure(row) {
+    var st = row.el, cs = getComputedStyle(st);
+    row.pad = parseFloat(cs.paddingLeft) || 0;
+    row.gap = parseFloat(cs.gap) || 0;
+    [].forEach.call(st.children, function (c) { c._w = c.offsetWidth; });
+  }
+  function ready(el) {                       /* fetch a print before it is needed */
+    if (!el || el._ready) return;
+    el._ready = true;
+    [].forEach.call(el.querySelectorAll("img[loading=lazy]"), function (im) {
+      im.loading = "eager";
+    });
+  }
+  function readyFrom(st, n) {
+    var kids = st.children;
+    for (var i = 0; i < Math.min(n, kids.length); i++) ready(kids[i]);
+  }
+
   [].forEach.call(document.querySelectorAll(".strip-wrap .strip"), function (st, i) {
-    if (st.scrollWidth - st.clientWidth < 80) return;        /* nothing to go round */
-    var gap = parseFloat(getComputedStyle(st).gap) || 0;
-    var row = {
-      el: st, gap: gap, back: i % 2 === 1,                   /* every other row the other way */
-      at: st.scrollLeft, seen: false, held: false, until: 0, sync: false
-    };
-    st.style.scrollSnapType = "none";                        /* snapping fights a steady crawl */
-    st.style.scrollBehavior = "auto";                        /* the CSS asks for smooth scrolling,
-       which turns every frame of the crawl into its own little animation and stalls it; the
+    if (st.scrollWidth - st.clientWidth < 80) return;
+    var row = { el: st, back: i % 2 === 1, at: st.scrollLeft,
+                seen: false, held: false, until: 0, sync: false };
+    st.style.scrollSnapType = "none";
+    st.style.scrollBehavior = "auto";        /* the CSS asks for smooth scrolling, which
+       turns every frame of the crawl into its own little animation and stalls it; the
        arrow buttons ask for smooth motion themselves, so they are unaffected */
+    measure(row);
 
     function hold() { row.held = true; }
     /* the arrows scroll smoothly, so where the row really is cannot be read at the
@@ -881,51 +914,66 @@
 
   var io = new IntersectionObserver(function (es) {
     es.forEach(function (e) {
-      rows.forEach(function (r) { if (r.el === e.target) { r.seen = e.isIntersecting; r.at = r.el.scrollLeft; } });
+      rows.forEach(function (r) {
+        if (r.el !== e.target) return;
+        r.seen = e.isIntersecting;
+        r.sync = true;
+        r.el.style.willChange = e.isIntersecting ? "transform" : "";
+        if (e.isIntersecting) readyFrom(r.el, AHEAD);
+      });
     });
   }, { rootMargin: "120px 0px" });
   rows.forEach(function (r) { io.observe(r.el); });
 
+  var resizing;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizing);
+    resizing = setTimeout(function () { rows.forEach(function (r) { measure(r); r.sync = true; }); }, 200);
+  });
+
   var last = 0;
   function frame(now) {
-    var dt = last ? Math.min((now - last) / 1000, .05) : 0;  /* a long pause must not jump */
+    var dt = last ? Math.min((now - last) / 1000, .05) : 0;   /* a long pause must not jump */
     last = now;
     var when = Date.now();
-    rows.forEach(function (r) {
-      if (!r.seen || r.held || when < r.until || dt === 0) return;
-      var st = r.el, sr = st.getBoundingClientRect();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], st = r.el;
+      if (!r.seen || r.held || when < r.until || dt === 0) continue;
       if (r.sync) { r.at = st.scrollLeft; r.sync = false; }
+      var step, w;
       if (r.back) {
         r.at -= SPEED * dt;
-        if (r.at <= 1) {
+        while (r.at <= r.pad) {
           var tail = st.lastElementChild;
-          if (!tail) return;
-          var w = tail.getBoundingClientRect().width + r.gap;
+          w = tail ? tail._w + r.gap : 0;
+          if (w < 1) break;
           st.insertBefore(tail, st.firstElementChild);
           r.at += w;
+          readyFrom(st, AHEAD);
         }
       } else {
         r.at += SPEED * dt;
-        var head = st.firstElementChild;
-        if (head && head.getBoundingClientRect().right < sr.left) {
-          var hw = head.getBoundingClientRect().width + r.gap;
-          st.appendChild(head);
-          r.at -= hw;
+        while (true) {
+          var h = st.firstElementChild;
+          w = h ? h._w + r.gap : 0;
+          if (w < 1 || r.at < r.pad + w) break;
+          st.appendChild(h);
+          r.at -= w;
+          readyFrom(st, AHEAD);
         }
       }
       /* A browser can only scroll in whole pixels, so at this speed scrollLeft alone
          advances in visible 1px jerks. The whole pixels go to scrollLeft and the fraction
-         left over is carried by a transform on the row itself, which is drawn on the
-         compositor and is free of that limit. Together they give steady motion. */
-      var whole = Math.floor(r.at);
-      st.scrollLeft = whole;
-      st.style.transform = "translate3d(" + (whole - r.at).toFixed(3) + "px,0,0)";
-    });
+         left over is carried by a transform, which is drawn on the compositor and is free
+         of that limit. Together they give steady motion. */
+      step = Math.floor(r.at);
+      st.scrollLeft = step;
+      st.style.transform = "translate3d(" + (step - r.at).toFixed(3) + "px,0,0)";
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();
-
 
 /* ---- 13. How far along a row of prints you are. Rows can be dragged, and they also
      move by themselves, so without this the viewer has no idea how many are left. ---- */
@@ -957,5 +1005,68 @@
     }, { passive: true });
     window.addEventListener("load", paint);
     paint();
+  });
+})();
+
+
+/* ---- 14. The map and the list below are two views of one thing: touching a
+     country in either place shows its dates on the map and lights the other. ---- */
+(function () {
+  var map = document.querySelector(".jmap");
+  if (!map) return;
+  var stamps = [].slice.call(document.querySelectorAll(".stamps .stamp[data-c]"));
+  var pins = [].slice.call(map.querySelectorAll(".pt[data-c]"));
+  var lands = [].slice.call(map.querySelectorAll("path[data-c]"));
+  if (!pins.length) return;
+  var stuck = null;
+
+  var cap = document.querySelector(".jmap-cap");
+  var capVal = cap && cap.querySelector(".val");
+
+  /* The caption is built by cloning the row's own spans, so it keeps the
+     per-language spans and follows the language switch by itself. */
+  function fill(code) {
+    if (!capVal) return;
+    var li = code && stamps.filter(function (x) { return x.dataset.c === code; })[0];
+    if (!li) { capVal.innerHTML = ""; cap.classList.remove("on"); return; }
+    function part(sel) { var el = li.querySelector(sel); return el ? el.innerHTML : ""; }
+    var bits = ["<b>" + part(".country") + "</b>", part(".cities"), part(".dates")]
+      .filter(function (t) { return t && t.trim(); });
+    capVal.innerHTML = bits.join(" · ");
+    cap.classList.add("on");
+  }
+
+  function paint(code) {
+    pins.forEach(function (g) { g.classList.toggle("hot", g.dataset.c === code); });
+    lands.forEach(function (p) { p.classList.toggle("hot", p.dataset.c === code); });
+    stamps.forEach(function (li) { li.classList.toggle("hot", li.dataset.c === code); });
+    fill(code);
+  }
+  function show(code) { paint(code); }
+  function clear() { paint(stuck); }          /* fall back to whatever is pinned */
+  function stick(code) {
+    stuck = (stuck === code) ? null : code;   /* tapping the same one again lets go */
+    paint(stuck);
+  }
+
+  function wire(el, code) {
+    el.addEventListener("pointerenter", function () { show(code); });
+    el.addEventListener("pointerleave", clear);
+    el.addEventListener("click", function () { stick(code); });
+    el.addEventListener("focus", function () { show(code); });
+    el.addEventListener("blur", clear);
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); stick(code); }
+    });
+  }
+  pins.forEach(function (g) { wire(g, g.dataset.c); });
+  lands.forEach(function (p) { wire(p, p.dataset.c); });
+  stamps.forEach(function (li) { wire(li, li.dataset.c); });
+
+  /* tapping empty space lets go of a pinned country */
+  document.addEventListener("click", function (e) {
+    if (!stuck) return;
+    if (e.target.closest(".jmap .pt, .jmap path[data-c], .stamps .stamp")) return;
+    stuck = null; paint(null);
   });
 })();
