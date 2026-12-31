@@ -757,8 +757,8 @@
       out.className = "fmsg err";
       out.textContent = T.err[lang()];
       var a = document.createElement("a");
-      a.href = "mailto:dinhkhoi.forwork2025@gmail.com";
-      a.textContent = "dinhkhoi.forwork2025@gmail.com";
+      a.href = "mailto:dinhkhoi.forwork@gmail.com";
+      a.textContent = "dinhkhoi.forwork@gmail.com";
       out.appendChild(a);
       btn.disabled = false;
     });
