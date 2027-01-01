@@ -18,3 +18,10 @@
   to = "/404.html"
   status = 404
   force = true
+
+# .claude/ chỉ chứa skill cho Claude Code, không thuộc về trang.
+[[redirects]]
+  from = "/.claude/*"
+  to = "/404.html"
+  status = 404
+  force = true
